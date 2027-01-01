@@ -2,9 +2,14 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "dev",
+      "name": "scout-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
+      "port": 3000,
+      "url": "http://localhost:3000/"
+    },
+    {
+      "name": "scout-dev-attach",
       "port": 3000,
       "url": "http://localhost:3000/"
     }

@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # MongoDB (use MongoDB Atlas in production instead)
+  mongodb:
+    image: mongo:7-alpine
+    container_name: scout-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: scout-association
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - scout-network
+    # Only expose locally, not to internet
+    # ports:
+    #   - "27017:27017"
+
+  # Backend API
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: scout-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/scout-association?authSource=admin
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRE: ${JWT_EXPIRE:-30d}
+      JWT_COOKIE_EXPIRE: ${JWT_COOKIE_EXPIRE:-30}
+      CLIENT_URL: ${CLIENT_URL}
+      EMAIL_HOST: ${EMAIL_HOST}
+      EMAIL_PORT: ${EMAIL_PORT}
+      EMAIL_USER: ${EMAIL_USER}
+      EMAIL_PASS: ${EMAIL_PASS}
+      EMAIL_FROM: ${EMAIL_FROM}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-900000}
+      RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-100}
+    volumes:
+      - ./server/uploads:/app/uploads
+    networks:
+      - scout-network
+    depends_on:
+      - mongodb
+    # Don't expose directly - use reverse proxy
+    # ports:
+    #   - "5001:5001"
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: scout-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:5001}
+      NEXT_PUBLIC_SITE_URL: ${CLIENT_URL}
+    networks:
+      - scout-network
+    depends_on:
+      - backend
+    # Don't expose directly - use reverse proxy
+    # ports:
+    #   - "3000:3000"
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: scout-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./certbot/www:/var/www/certbot:ro
+    networks:
+      - scout-network
+    depends_on:
+      - backend
+      - frontend
+
+  # SSL Certificate renewal (Let's Encrypt)
+  certbot:
+    image: certbot/certbot:latest
+    container_name: scout-certbot
+    volumes:
+      - ./nginx/ssl:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
+
+networks:
+  scout-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+    driver: local

@@ -1,0 +1,15 @@
+# dependencies
+node_modules
+
+# SSL certificates (don't commit actual certs)
+ssl/*.pem
+ssl/*.key
+ssl/*.crt
+ssl/*.csr
+
+# logs
+*.log
+
+# temp
+*.tmp
+*.temp
